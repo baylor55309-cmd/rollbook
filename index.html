@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>畫室點名簿</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1d3fbb"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="點名簿">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* 顏料盒：鈷藍為主、檸檬黃為輔、朱紅只留給「該繳費」 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111320);--ink:light-dark(#171a2b,#f1f1f6);--mute:light-dark(#5a5f78,#a9adc4);--line:light-dark(#dcdde6,#30344a);--soft:light-dark(#f4f3ee,#1b1e2f);--blue:light-dark(#1d3fbb,#2a46b4);--link:light-dark(#1d3fbb,#9db1ff);--yel:#ffd43b;--red:light-dark(#c9301a,#ff8a75);--redbg:light-dark(#ffe9e4,#41201c)}
+@supports not (color:light-dark(#fff,#000)){:root{--bg:#fff;--ink:#171a2b;--mute:#5a5f78;--line:#dcdde6;--soft:#f4f3ee;--blue:#1d3fbb;--link:#1d3fbb;--red:#c9301a;--redbg:#ffe9e4}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip;padding-bottom:88px}
+h1,h2,h3,.big{font-family:Huninn,"Noto Sans TC","PingFang TC",sans-serif;font-weight:400;line-height:1.15;margin:0}
+p{margin:0}button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;border-radius:10px;padding:0 14px}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.wrap{max-width:760px;margin:auto;padding-inline:16px}
+.pri{background:var(--blue);color:#fff}.sec{border:1.5px solid var(--line)}.txt{color:var(--link);padding:0 8px}.dan{color:var(--red)}
+.mute{color:var(--mute);font-size:14px}.row{display:flex;align-items:center;gap:10px}.sp{flex:1}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--blue);color:#fff;padding:18px 0 16px}
+header h1{font-size:30px}header .row{min-height:44px}
+header button{color:#fff}
+#sub{color:#dfe5ff;font-size:15px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}
+.week button{padding:6px 0 8px;display:grid;justify-items:center;line-height:1.25;font-size:13px;border-radius:12px;color:#dfe5ff}
+.week b{font:400 21px/1.2 Huninn,"Noto Sans TC",sans-serif;color:#fff}
+.week i{width:7px;height:7px;border-radius:50%;margin-top:3px}.week i.on{background:var(--yel)}
+.week .sel{background:var(--yel);color:#171a2b}.week .sel b{color:#171a2b}.week .sel i.on{background:#171a2b}
+.week .now:not(.sel){box-shadow:inset 0 0 0 1.5px #ffffff80}
+#pick{width:44px;height:44px;position:relative;display:grid;place-items:center}
+#date{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#date::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%}
+#pick:focus-within{outline:3px solid var(--yel);border-radius:10px}
+#demo{background:var(--yel);color:#171a2b;font-size:14px}#demo button{text-decoration:underline;font-weight:700}
+#note{background:var(--soft);font-size:14px;padding:10px 0}
+</style>
+<div id="ios" hidden style="background:var(--yel);color:#171a2b;font-size:15px;padding:12px 0"><div class="wrap"><b>先加入主畫面再開始用</b><br>按 Safari 的分享按鈕，選「加入主畫面」，之後都從主畫面的圖示打開。在這裡輸入的資料不會帶過去。</div></div>
+<script>if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone)document.getElementById('ios').hidden=false</script>
+<div id="demo" hidden><div class="wrap row"><span class="sp">這是範例資料，改了也不會存</span><button data-a="endDemo" id="endDemo">結束範例</button></div></div>
+<header><div class="wrap">
+ <div class="row"><h1 id="title" class="sp">畫室點名簿</h1><span id="acts" class="row"></span></div>
+ <p id="sub"></p>
+ <div id="cal"></div>
+</div></header>
+<div id="note" hidden><div class="wrap" id="noteT"></div></div>
+
+<style>
+main{padding-top:20px}
+.sess{margin-bottom:30px}.sess h2{font-size:23px}.sess>.row{margin-bottom:6px;align-items:flex-start}
+.st{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.st .who{flex:1;text-align:left;padding:0;min-height:44px;line-height:1.35}
+.st .who b{font-weight:500;font-size:17px;display:block;overflow-wrap:anywhere}
+.dab{flex:none;width:44px;height:44px;display:grid;place-items:center;font:400 19px/1 Huninn,"Noto Sans TC",sans-serif;border-radius:58% 42% 47% 53%/46% 57% 43% 54%;background:var(--c);color:var(--t);transition:border-radius .25s}
+.dab.e{background:none;box-shadow:inset 0 0 0 2px var(--c);color:var(--ink)}
+.dab.o{background:var(--soft);color:var(--mute);box-shadow:none}
+.mk{display:flex;gap:4px}.mk button{width:56px;padding:0;border:1.5px solid var(--line);font-weight:500}
+.mk .in{background:var(--blue);border-color:var(--blue);color:#fff}.mk .leave{background:var(--yel);border-color:var(--yel);color:#171a2b}
+.tag{font-size:14px;color:var(--mute)}.tag.r{color:var(--red);font-weight:500}
+.off{color:var(--mute);padding:12px 0;border-top:1px solid var(--line)}
+.empty{text-align:center;padding:18px 0 30px;display:grid;justify-items:center;gap:12px}.empty svg{width:min(270px,72vw)}.empty h2{font-size:26px}.empty p{max-width:22em;color:var(--mute)}
+.sum{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin-bottom:24px}.sum .big{font-size:46px}
+section h3{font-size:20px;margin:0 0 8px}section{margin-bottom:30px}
+.due{background:var(--redbg);border-radius:16px;padding:16px 16px 6px}.due .st{border-color:light-dark(#f3c6bc,#643630)}.due .st:first-of-type{border-top:0}
+.line{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:10px 0;border-top:1px solid var(--line);border-radius:0}
+.line .n{font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
+#q{width:100%;height:48px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);padding:0 14px;margin-bottom:8px}
+.sm{min-height:44px;padding:0 12px;font-size:15px;white-space:nowrap}
+@media(max-width:420px){.due .st,.mkr{flex-wrap:wrap}.due .st .btns,.mkr .btns{margin-left:54px}.mkr .sp{flex-basis:60%}}
+</style>
+<main class="wrap"><div id="find" hidden><input id="q" type="search" placeholder="找學生或電話" aria-label="找學生或電話" autocomplete="off"></div><div id="view"></div></main>
+
+<style>
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:5}
+nav .wrap{display:grid;grid-template-columns:repeat(5,1fr);padding-block:6px 10px}
+nav button{display:grid;justify-items:center;gap:1px;font-size:13px;color:var(--mute);padding:4px 0;position:relative}
+nav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+nav [aria-current]{color:var(--link);font-weight:700}
+nav em{position:absolute;top:1px;left:calc(50% + 8px);background:var(--red);color:var(--bg);font:700 12px/18px "Noto Sans TC",sans-serif;min-width:18px;padding:0 5px;border-radius:9px}
+#toast{position:fixed;inset:auto 16px 92px;margin:auto;max-width:460px;background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 6px 4px 16px;display:flex;align-items:center;min-height:52px;z-index:20}
+#toast button{color:inherit;text-decoration:underline;font-weight:700}
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;border-radius:20px 20px 0 0;overflow:auto;overscroll-behavior:contain}
+@media(min-width:620px){dialog{margin:auto;border-radius:20px}}
+dialog::backdrop{background:#0b0e1fa0}
+dialog form,dialog .in{padding:20px 20px 26px;display:grid;gap:16px}
+dialog h2{font-size:25px}
+label.f,.f{display:grid;gap:5px;font-size:15px;font-weight:500}
+.f input,.f select,.f textarea{width:100%;height:48px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px;font-weight:400;-webkit-appearance:none;appearance:none}
+.f select{background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-size:7px 7px;background-position:calc(100% - 19px) 50%,calc(100% - 12px) 50%;background-repeat:no-repeat}
+.f textarea{height:auto;padding:10px 12px;resize:vertical}.f small{font-weight:400;color:var(--mute);font-size:13px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips label{position:relative}
+.chips input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chips span{display:grid;place-items:center;min-height:44px;min-width:44px;padding:4px 14px;border:1.5px solid var(--line);border-radius:10px;font-weight:400}
+.chips input:checked+span{background:var(--blue);border-color:var(--blue);color:#fff}.chips input:focus-visible+span{outline:3px solid var(--yel);outline-offset:2px}
+.nt{display:block;width:100%;text-align:left;background:var(--soft);padding:10px 14px;margin:4px 0 6px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.nt b{display:block;font-size:14px;font-weight:500;color:var(--mute)}
+.mkr{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.pill{background:var(--yel);color:#171a2b;border-radius:6px;padding:1px 7px;font-size:13px;font-weight:500}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--soft);border-radius:14px;padding:14px}.facts .big{font-size:29px}
+#err{color:var(--red);font-size:15px}
+</style>
+<nav><div class="wrap" id="tabs"></div></nav>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+
+<script>
+/* 瀏覽器版的手機功能 */
+{const K='studio-roll-v1';
+window.App={load:()=>localStorage.getItem(K)||'{}',store(t){try{localStorage.setItem(K,t);return true}catch{return false}},
+  async copy(t){await navigator.clipboard.writeText(t)},
+  async save(name,type,data){const file=new File([data],name,{type});
+    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+    const a=document.createElement('a'),u=URL.createObjectURL(file);a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),9000)},
+  net(id,url,body){const c=new AbortController(),z=setTimeout(()=>c.abort(),60000);
+    fetch(url,{method:'POST',body,headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',signal:c.signal}).then(r=>r.text()).then(x=>appNet(id,true,x),()=>appNet(id,!!navigator.onLine,'')).finally(()=>clearTimeout(z))}};
+navigator.serviceWorker?.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{});
+}
+/* App 版：資料存成手機內的私有檔案；設定同步後，和 Google 試算表交換變更 */
+{
+const COL=/^(classes|students|attendance|payments|meta)\/[\w.-]+$/,DEL='__del',subs=[],watch=[];
+let mem=null,busy=0,again=0,err='',halt=false,last=0,timer=0;
+const read=()=>mem||(mem=JSON.parse(App.load()));
+const isO=v=>v&&typeof v==='object'&&!Array.isArray(v),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const apply=(a,p)=>{const o={...(isO(a)?a:{})};for(const k in p)if(isO(p[k])&&p[k][DEL])delete o[k];else o[k]=isO(p[k])?apply(o[k],p[k]):p[k];return o};
+const diff=(a,b)=>{const o={};for(const k in b)if(isO(a[k])&&isO(b[k])){const d=diff(a[k],b[k]);if(Object.keys(d).length)o[k]=d}else if(!same(a[k],b[k]))o[k]=b[k];for(const k in a)if(!(k in b))o[k]={[DEL]:1};return o};
+const run=(d,o)=>o.t==='d'?null:!d&&o.x?null:apply(d||{},o.v);
+const commit=fn=>{const n={...read()};fn(n);if(!App.store(JSON.stringify(n)))throw{code:'quota_exceeded'};mem=n};
+const fire=()=>{const s=read();subs.forEach(([c,f])=>f({docs:Object.keys(s).filter(k=>k.startsWith(c+'/')).map(k=>({id:k.slice(c.length+1),data:()=>s[k]})),metadata:{fromCache:false}}))};
+addEventListener('storage',e=>{if(e.key==='studio-roll-v1'){mem=null;fire();say()}});
+const say=()=>watch.forEach(f=>f());
+/* 每次修改：先存本機，同步開著就把「差異」排進待傳清單 */
+function act(n,p,o){const d=run(n[p]||null,o);if(d)n[p]=d;else delete n[p];if(n._sync){const c=n._sync,i=c.n+1;n._sync={...c,n:i,q:[...c.q,{i,p,...o}]}}}
+function set(n,p,v){v=JSON.parse(JSON.stringify(v));const old=n[p],d=old?diff(old,v):v;if(!old||Object.keys(d).length)act(n,p,old?{t:'m',v:d,x:1}:{t:'m',v:d})}
+const write=async fn=>{commit(fn);fire();say();kick()};
+const db={doc:p=>({set:v=>write(n=>set(n,p,v)),update:v=>write(n=>{if(!n[p])throw{code:'invalid_argument'};act(n,p,{t:'m',v:JSON.parse(JSON.stringify(v)),x:1})}),delete:()=>write(n=>{if(n[p])act(n,p,{t:'d'})})}),
+  collection:c=>({onSnapshot(f){subs.push([c,f]);setTimeout(fire)}})};
+const save=async({filename,data})=>App.save(filename,filename.endsWith('.csv')?'text/csv':'application/json',data);
+
+/* ---- 連線 ---- */
+const wait={};let rid=0;
+window.appNet=(id,ok,text)=>{const f=wait[id];delete wait[id];f?.(ok,text)};
+const call=(url,body)=>new Promise((yes,no)=>{const id=++rid;wait[id]=(ok,text)=>{if(!ok)return no('net');let r;try{r=JSON.parse(text)}catch{return no('bad')}r&&r.ok?yes(r):no(r?.err||'bad')};App.net(id,url,JSON.stringify(body))});
+const entries=n=>Object.keys(n).filter(k=>COL.test(k));
+function kick(ms=1200){if(!read()._sync||halt)return;clearTimeout(timer);timer=setTimeout(sync,ms)}
+async function sync(){
+  const s=read()._sync;if(!s||halt)return;if(busy){again=1;return}
+  busy=1;say();
+  try{
+    const ops=s.q.slice(0,300),r=await call(s.url,{key:s.key,cid:s.cid,epoch:s.epoch,since:s.since,ops});
+    if(ops.length||r.docs.length||r.rev!==s.since){let ch=false;
+      commit(n=>{const c=n._sync;if(!c||c.cid!==s.cid)return;const q=c.q.filter(o=>o.i>r.n);
+        for(const[p,v]of r.docs){if(!COL.test(p))continue;let d=v;for(const o of q)if(o.p===p)d=run(d,o);if(!same(d||undefined,n[p])){ch=true;if(d)n[p]=d;else delete n[p]}}
+        n._sync={...c,q,since:r.rev}});
+      if(ch)fire()}
+    err='';last=Date.now();if(read()._sync?.q.length)again=1
+  }catch(e){err=typeof e==='string'?e:'bad';if(err==='key'||err==='epoch')halt=true;again=0}
+  busy=0;say();if(again){again=0;kick(300)}}
+setInterval(()=>{if(!document.hidden)sync()},20000);
+document.addEventListener('visibilitychange',()=>sync());
+const cid=()=>[...crypto.getRandomValues(new Uint8Array(10))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const URLR=/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
+
+window.LOCAL={
+  watch:f=>watch.push(f),now:()=>sync(),
+  info(){const s=read()._sync;return s?{on:1,pending:s.q.length,err,last,busy}:{}},
+  code(){const s=read()._sync;return'ROLL1|'+s.url+'|'+s.key},
+  counts(docs){const has=k=>k.startsWith('students/');return{cloud:docs.filter(d=>d[1]&&has(d[0])).length,cloudAll:docs.filter(d=>d[1]).length,here:entries(read()).filter(has).length,hereAll:entries(read()).length}},
+  async connect(a,b){const m=a.replace(/\s/g,'').match(/^ROLL1\|(.+)\|(\w+)$/),url=m?m[1]:a.trim(),key=m?m[2]:b.trim();
+    if(!URLR.test(url))throw'url';if(!key)throw'nokey';const id=cid();return{url,key,cid:id,r:await call(url,{key,cid:id,since:0,ops:[]})}},
+  /* mode：cloud＝改用雲端；merge＝合併（同一筆以雲端為準，只有這裡有的補上去） */
+  start({url,key,cid,r},mode){const cloud=Object.fromEntries(r.docs.filter(d=>d[1]&&COL.test(d[0])));
+    commit(n=>{const mine={};for(const k of entries(n)){mine[k]=n[k];delete n[k]}Object.assign(n,cloud);n._sync={url,key,cid,epoch:r.epoch,since:r.rev,n:0,q:[]};
+      if(mode==='merge')for(const k in mine)if(!cloud[k])set(n,k,mine[k])});
+    halt=false;err='';last=Date.now();fire();say();kick(50)},
+  stop(){commit(n=>{delete n._sync});halt=false;err='';say()},
+  backup(){const d=new Date(),z=x=>String(x).padStart(2,'0'),s=read();return save({filename:`畫室點名簿備份-${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}.json`,data:JSON.stringify({app:'studio-roll',v:1,data:Object.fromEntries(entries(s).map(k=>[k,s[k]]))})})},
+  async restore(file){let d;try{const j=JSON.parse(await file.text());if(j.app!=='studio-roll'||!isO(j.data))throw 0;d=Object.fromEntries(Object.entries(j.data).filter(([k,v])=>COL.test(k)&&isO(v)))}catch{return alert('這不是點名簿的備份檔')}
+    const k=Object.keys(d).filter(k=>k.startsWith('students/')).length;if(!confirm(`備份裡有 ${k} 位學生。還原後會取代現在的全部資料${read()._sync?'，其他同步的手機也會一起變成備份的內容':''}，確定嗎？`))return;
+    try{commit(n=>{for(const p of entries(n))if(!d[p])act(n,p,{t:'d'});for(const p in d)set(n,p,d[p])})}catch{return alert('還原失敗，手機空間可能不足')}location.reload()}
+};
+window.claude={async use(n){if(n==='downloads')return{save};if(n!=='db')return null;try{read();setTimeout(sync,500);return db}catch{return null}}};
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),W='日一二三四五六';
+const E=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const p2=n=>String(n).padStart(2,'0'),iso=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const today=()=>iso(new Date()),D=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const add=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return iso(d)};
+const addM=(m,n)=>{const[y,k]=m.split('-').map(Number);return iso(new Date(y,k-1+n,1)).slice(0,7)};
+const md=s=>+s.slice(5,7)+'/'+ +s.slice(8,10),mon=m=>(m.slice(0,4)===today().slice(0,4)?'':m.slice(0,4)+' 年 ')+ +m.slice(5,7)+' 月';
+const money=n=>'$'+Math.round(+n||0).toLocaleString('en-US'),num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const COLS=['classes','students','attendance','payments','meta'];
+const blank=()=>Object.fromEntries(COLS.map(c=>[c,{}]));
+let S=blank(),raw=blank(),live={},db=null,dl=null,demo=false,state='load';
+let tab='roll',date=today(),month=today().slice(0,7),cur=null,q='',showOff=false,want=null;
+const DEF={studio:'畫室點名簿',packSize:8,packFee:0,monthFee:0,lowAt:1};
+const cfg=()=>({...DEF,...S.meta.settings});
+const L=c=>Object.entries(S[c]).map(([id,v])=>({id,...v}));
+const byName=(a,b)=>String(a.name).localeCompare(String(b.name),'zh-Hant');
+
+/* ---- 儲存：先改畫面，再依序寫入 ---- */
+const pend={},chain={};
+const ok=()=>demo||(db&&COLS.every(c=>live[c]));
+function sync(c,id){if(raw[c][id])S[c][id]=raw[c][id];else delete S[c][id]}
+function push(c,id,fn){
+  if(demo)return;const k=c+'/'+id;pend[k]=(pend[k]||0)+1;
+  const run=()=>fn(db.doc(k)).catch(e=>{if(e?.code!=='unavailable')throw e;return new Promise(r=>setTimeout(r,600+Math.random()*600)).then(()=>fn(db.doc(k)))});
+  chain[k]=(chain[k]||Promise.resolve()).then(run).then(()=>{pend[k]--;setTimeout(()=>{if(!pend[k]){sync(c,id);render()}},1500)},e=>{
+    pend[k]--;if(!pend[k])sync(c,id);render();
+    toast(e?.code==='quota_exceeded'?'儲存空間滿了，這筆沒存到':'這筆沒存到，請檢查網路後再試一次')})}
+const guard=()=>ok()||(toast('還沒連上，資料讀完後再試'),false);
+function put(c,id,v){S[c][id]=v;push(c,id,r=>r.set(v));render()}
+function patch(c,id,v){const o=S[c][id],n={...o};for(const k in v)n[k]=v[k]&&typeof v[k]==='object'&&!Array.isArray(v[k])?{...o[k],...v[k]}:v[k];S[c][id]=n;push(c,id,r=>r.update(v));render()}
+function del(c,id){delete S[c][id];push(c,id,r=>r.delete());render()}
+
+/* ---- 計算 ---- */
+let used={},MK=[];
+const wd=d=>md(d)+' 週'+W[D(d).getDay()],cn=r=>S.classes[r?.classId]?.name||r?.cname||'已刪除的班級',ltx=k=>{const r=S.attendance[k];return r?md(r.date)+' '+cn(r):'先前的課'};
+// 請假 → 待補課。補課那一堂的紀錄用 mk:{學生:請假那堂的編號} 連回來；補課當天又請假或停課，就回到待補
+function tally(){used={};MK=[];const link={},A=Object.entries(S.attendance).filter(x=>!x[1].off);
+  for(const[id,r]of A){for(const[k,m]of Object.entries(r.marks||{}))if(m==='in')used[k]=(used[k]||0)+1;
+    for(const[s,k]of Object.entries(r.mk||{}))if(k&&(r.guests||[]).includes(s)&&r.marks?.[s]!=='leave'){const o=link[s+'|'+k];if(!o||r.marks?.[s]==='in')link[s+'|'+k]={id,r}}}
+  for(const[key,r]of A)for(const[sid,m]of Object.entries(r.marks||{}))if(m==='leave'&&!(r.guests||[]).includes(sid)&&S.students[sid]){const at=link[sid+'|'+key];MK.push({sid,key,r,at,st:at?(at.r.marks?.[sid]==='in'?'done':'plan'):r.skip?.[sid]?'skip':'todo'})}
+  MK.sort((a,b)=>a.r.date.localeCompare(b.r.date))}
+const todo=id=>MK.filter(m=>m.st==='todo'&&(id?m.sid===id:S.students[m.sid].active!==false));
+const bought=id=>L('payments').reduce((t,p)=>t+(p.studentId===id&&p.kind==='pack'?+p.lessons||0:0),0);
+const left=s=>(+s.adj||0)+bought(s.id)-(used[s.id]||0);
+function owes(s){const paid=new Set(L('payments').filter(p=>p.studentId===s.id&&p.kind==='month').map(p=>p.month)),o=[];let m=addM(today().slice(0,7),-11);if(s.from>m)m=s.from;for(;m<=today().slice(0,7);m=addM(m,1))if(!paid.has(m))o.push(m);return o}
+function status(s){
+  if(s.plan==='month'){const o=owes(s);return o.length?{due:1,rank:-o.length,t:(o.length>3?o.length+' 個月':o.map(mon).join('、'))+'未繳'}:{t:'月費已繳'}}
+  const n=left(s);return n<0?{due:1,rank:n-5,t:`超上 ${-n} 堂`}:n===0?{due:1,rank:-4,t:'堂數用完'}:{due:n<=cfg().lowAt,rank:n,t:`剩 ${n} 堂`}}
+const PAINT=[['#e2492f','#fff'],['#ffc21a','#171a2b'],['#2d8f5b','#fff'],['#3d66e0','#fff'],['#8b4bb8','#fff'],['#f08bb0','#171a2b'],['#c76b1f','#fff'],['#2ba7b5','#171a2b']];
+function dab(s,m){let h=0;for(const c of s.id)h=(h*31+c.charCodeAt())>>>0;const[c,t]=PAINT[h%8];return`<span class="dab ${m===undefined||m==='in'?'':m?'o':'e'}" style="--c:${c};--t:${t}" aria-hidden="true">${E([...String(s.name||'?')].pop())}</span>`}
+const time=c=>[c.start,c.end].filter(Boolean).join('–');
+const actives=()=>L('students').filter(s=>s.active!==false).sort(byName);
+function sessions(d){const w=D(d).getDay(),o=[];
+  for(const c of L('classes')){const r=S.attendance[d+'_'+c.id];if((c.days||[]).includes(w)||r?.extra||r?.note||r?.guests?.length||Object.values(r?.marks||{}).some(Boolean))o.push({c,r})}
+  for(const[id,r]of Object.entries(S.attendance))if(r.date===d&&!S.classes[r.classId]&&(r.special||r.note||Object.values(r.marks||{}).some(Boolean)))o.push({c:{id:r.classId,name:r.cname||'已刪除的班級',start:r.start,end:r.end,special:r.special},r});
+  return o.sort((a,b)=>(a.c.start||'99').localeCompare(b.c.start||'99'))}
+const roster=(c,r)=>L('students').filter(s=>(s.active!==false&&(s.classIds||[]).includes(c.id))||(r?.guests||[]).includes(s.id)||r?.marks?.[s.id]).sort(byName);
+
+/* ---- 畫面 ---- */
+function gt(sid,r,cid){if((r?.guests||[]).includes(sid))return`<br><span class="pill">補課</span>${r.mk?.[sid]?' 補 '+E(ltx(r.mk[sid])):''}`;
+  const m=r?.marks?.[sid]==='leave'&&MK.find(x=>x.sid===sid&&x.key===date+'_'+cid);return m?.at?`<br>${m.st==='done'?'已在':'排在'} ${md(m.at.r.date)} 補課`:''}
+const ART=`<svg viewBox="0 0 270 190" aria-hidden="true"><path d="M128 18C58 18 14 58 14 104c0 44 38 72 84 72 25 0 24-17 17-29-9-15 2-28 21-28h47c40 0 62-22 62-47 0-34-50-54-117-54z" fill="#d9a066"/><path d="M14 104c0 44 38 72 84 72 25 0 24-17 17-29-2 9-10 15-26 15-39 0-70-22-75-58z" fill="#b97f47"/><path d="M62 74c10-12 31-8 32 6s-19 21-29 14-11-11-3-20z" fill="#e2492f"/><path d="M112 45c13-9 32-3 30 10s-24 16-32 9-7-13 2-19z" fill="#ffd43b"/><path d="M168 50c12-6 28 2 25 14s-23 13-30 4-5-13 5-18z" fill="#3d66e0"/><path d="M42 116c9-9 27-4 26 8s-18 16-26 9-7-10 0-17z" fill="#2d8f5b"/><path d="M190 132L250 26l8 5-56 108z" fill="#1d3fbb"/><path d="M190 132l12 7-6 11-13-8z" fill="#c9ccd8"/><path d="M183 142l13 8c-5 13-15 21-29 22 6-9 6-21 16-30z" fill="#e2492f"/></svg>`;
+const V={
+roll(){
+  const ss=sessions(date);
+  if(!L('classes').length&&!ss.length)return`<div class="empty">${ART}<h2>先開第一個班</h2><p>設定上課星期和時間，之後每天打開就會看到當天要點名的班。</p><button class="pri" data-a="open:class">新增班級</button>${demo?'':'<button class="txt" data-a="startDemo">先看範例長怎樣</button>'}</div>`;
+  return(ss.length?ss.map(({c,r})=>{
+    const list=roster(c,r),m=r?.marks||{},n=list.filter(s=>m[s.id]==='in').length,k=c.id;
+    return`<div class="sess"><div class="row"><div class="sp"><h2>${E(c.name)}</h2><p class="mute">${E(time(c))}${r?.off?'':`　到 ${n}／${list.length}`}</p></div>${r?.off?`<button class="sec sm" data-a="off:${E(k)}">恢復上課</button>`:list.some(s=>!m[s.id])?`<button class="sec sm" id="all-${E(k)}" data-a="all:${E(k)}">全部到課</button>`:''}</div>
+    ${r?.off?'<p class="off">這天停課，不扣堂數</p>':list.map(s=>{const t=status(s),v=m[s.id]||'';return`<div class="st">${dab(s,v)}<button class="who" data-a="open:detail:${E(s.id)}"><b>${E(s.name)}</b><span class="tag ${t.due?'r':''}">${E(t.t)}${gt(s.id,r,k)}</span></button><div class="mk">${[['in','到課'],['leave','請假']].map(([x,t])=>`<button id="m-${E(k)}-${E(s.id)}-${x}" class="${v===x?x:''}" aria-pressed="${v===x}" aria-label="${E(s.name)} ${t}" data-a="mark:${E(k)}:${E(s.id)}:${x}">${t}</button>`).join('')}</div></div>`}).join('')||`<p class="off">${c.special?'還沒有加入補課的學生':'這班還沒有學生'}</p>`}
+    <button class="nt" id="nt-${E(k)}" data-a="open:note:${E(k)}:${date}">${r?.note?`<b>課後備註</b>${E(r.note)}`:'<span class="mute">寫課後備註</span>'}</button>
+    ${r?.off?'':`<div class="row"><button class="txt sm" data-a="open:guest:${E(k)}">加補課學生</button>${list.length||c.special?'':`<button class="txt sm" data-a="open:student::${E(k)}">新增學生</button>`}<span class="sp"></span>${c.special?`<button class="txt sm" data-a="open:mkclass:${E(date+"_"+k)}">修改補課班</button>`:`<button class="txt sm" data-a="off:${E(k)}">這天停課</button>`}</div>`}</div>`}).join('')
+  :`<div class="empty"><h2>這天沒有課</h2><p>上方有黃點的日子才有排課。</p></div>`)+(L('classes').length?'<div class="row" style="flex-wrap:wrap"><button class="sec sm" data-a="open:mkclass">加開補課班</button><button class="sec sm" data-a="open:extra">原班調課到這天</button></div>':'')},
+mk(){
+  const T=todo(),P=MK.filter(m=>m.st==='plan').sort((a,b)=>a.at.r.date.localeCompare(b.at.r.date)),X=MK.filter(m=>m.st==='done'||m.st==='skip').reverse();
+  const line=(m,h,b)=>{const s={id:m.sid,...S.students[m.sid]};return`<div class="mkr">${dab(s)}<button class="who sp" style="text-align:left;padding:0;line-height:1.4" data-a="open:detail:${E(m.sid)}"><b style="font-weight:500;font-size:17px">${E(s.name)}</b><br>${h}</button><div class="row btns">${b}</div></div>`},ids=m=>E(m.sid)+':'+E(m.key);
+  if(!MK.length)return`<div class="empty">${ART}<h2>目前沒有要補的課</h2><p>點名時記「請假」，那一堂就會列在這裡，等你安排補課。</p></div>`;
+  return`<section><h3>待安排 ${T.length} 堂</h3>${T.map(m=>line(m,`<span class="mute">${wd(m.r.date)} ${E(cn(m.r))} 請假</span>`,`<button class="txt sm" data-a="skip:${ids(m)}">不補</button><button class="pri sm" data-a="open:makeup:${ids(m)}">安排補課</button>`)).join('')||'<p class="off">都安排好了</p>'}</section>
+  ${P.length?`<section><h3>已安排 ${P.length} 堂</h3>${P.map(m=>line(m,`<span>${wd(m.at.r.date)} ${E(cn(m.at.r))}</span><br><span class="tag ${m.at.r.date<today()?'r':''}">${m.at.r.date<today()?'日期已過，還沒點名・':''}補 ${E(ltx(m.key))}</span>`,`<button class="txt sm" data-a="unmk:${E(m.at.id)}:${E(m.sid)}">取消</button>${m.at.r.date<today()?`<button class="sec sm" data-a="jump:${m.at.r.date}">去點名</button>`:`<button class="sec sm" data-a="open:makeup:${ids(m)}">改時間</button>`}`)).join('')}</section>`:''}
+  ${X.length?`<section><h3>已結束</h3>${X.slice(0,30).map(m=>line(m,`<span class="mute">${E(ltx(m.key))}　${m.st==='done'?md(m.at.r.date)+' 已補':'不補課'}</span>`,m.st==='skip'?`<button class="txt sm" data-a="skip:${ids(m)}">改為要補</button>`:'')).join('')}</section>`:''}`},
+pay(){
+  const ps=L('payments'),mp=ps.filter(p=>p.date?.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0)),sum=mp.reduce((t,p)=>t+(+p.amount||0),0);
+  const due=actives().map(s=>({s,t:status(s)})).filter(x=>x.t.due).sort((a,b)=>a.t.rank-b.t.rank);
+  const by={};mp.forEach(p=>by[p.method||'其他']=(by[p.method||'其他']||0)+(+p.amount||0));
+  return`<div class="sum"><div><p class="mute">${mon(month)}收到</p><p class="big">${money(sum)}</p></div><p class="mute sp">${Object.entries(by).map(([k,v])=>E(k)+' '+money(v)).join('<br>')}</p><button class="pri" data-a="open:pay">記一筆</button></div>
+  ${due.length?`<section class="due"><h3>該繳費 ${due.length} 人</h3>${due.map(({s,t})=>`<div class="st">${dab(s)}<button class="who" data-a="open:detail:${E(s.id)}"><b>${E(s.name)}</b><span class="tag r">${E(t.t)}</span></button><div class="row btns"><button class="sec sm" data-a="open:remind:${E(s.id)}">提醒</button><button class="pri sm" data-a="open:pay:${E(s.id)}">收款</button></div></div>`).join('')}</section>`:actives().length?'<section><h3>目前沒有人該繳費</h3></section>':''}
+  <section><h3>${mon(month)}的紀錄</h3>${mp.map(p=>`<button class="line" data-a="open:pay:${E(p.studentId)}:${E(p.id)}"><span class="sp"><b style="font-weight:500">${E(S.students[p.studentId]?.name||p.name)}</b><br><span class="mute">${md(p.date)}　${E(what(p))}・${E(p.method)}${p.note?'・'+E(p.note):''}</span></span><span class="n">${money(p.amount)}</span></button>`).join('')||'<p class="off">這個月還沒有收款</p>'}</section>
+  ${dl&&ps.length?'<button class="sec sm" data-a="csvPay">下載全部繳費紀錄（CSV）</button>':''}`},
+stu(){
+  const f=q.trim().toLowerCase(),all=L('students').sort(byName),hit=all.filter(s=>(s.active!==false)!==showOff&&(!f||[s.name,s.parent,s.phone].join(' ').toLowerCase().includes(f))),offN=all.filter(s=>s.active===false).length;
+  if(!all.length)return`<div class="empty">${ART}<h2>還沒有學生</h2><p>新增時選班級和收費方式，剩餘堂數就會自動算。</p><button class="pri" data-a="open:student">新增學生</button></div>`;
+  return hit.map(s=>{const t=status(s);return`<button class="line" data-a="open:detail:${E(s.id)}">${dab(s)}<span class="sp"><b style="font-weight:500;font-size:17px">${E(s.name)}</b><br><span class="mute">${E((s.classIds||[]).map(c=>S.classes[c]?.name).filter(Boolean).join('、')||'未排班')}</span></span><span class="tag ${t.due&&!showOff?'r':''}">${E(showOff?'已停課':t.t)}</span></button>`}).join('')+(hit.length?'':'<p class="off">找不到符合的學生</p>')
+   +`<div class="row" style="flex-wrap:wrap;padding-top:14px">${offN||showOff?`<button class="sec sm" data-a="toggleOff">${showOff?'看上課中的學生':`看已停課的 ${offN} 人`}</button>`:''}${dl?'<button class="sec sm" data-a="csvStu">下載名單（CSV）</button><button class="sec sm" data-a="csvAtt">下載出席紀錄（CSV）</button>':''}</div>`},
+cls(){
+  const cs=L('classes').sort((a,b)=>((a.days?.[0]??9)+6)%7-((b.days?.[0]??9)+6)%7||(a.start||'').localeCompare(b.start||'')),c=cfg();
+  return`<section>${cs.map(k=>`<button class="line" data-a="open:class:${E(k.id)}"><span class="sp"><b style="font-weight:500;font-size:17px">${E(k.name)}</b><br><span class="mute">${(k.days||[]).length?'週'+k.days.map(d=>W[d]).join('、'):'不固定'}　${E(time(k))}</span></span><span class="tag">${actives().filter(s=>(s.classIds||[]).includes(k.id)).length} 人</span></button>`).join('')||`<div class="empty">${ART}<h2>還沒有班級</h2><button class="pri" data-a="open:class">新增班級</button></div>`}</section>
+  <section><h3>收費與扣堂</h3><button class="line" data-a="open:settings"><span class="sp">堂數制每期 ${E(c.packSize)} 堂${c.packFee?'，'+money(c.packFee):''}${c.monthFee?`<br>月費 ${money(c.monthFee)}`:''}<br>到課扣 1 堂，請假不扣<br>剩 ${E(c.lowAt)} 堂時提醒續費</span><span class="txt">修改</span></button></section>${demo?'':`<section><h3>雲端同步</h3>${LOCAL.info().on?`<p id="sy" class="mute" style="margin-bottom:10px">${syT()}</p><div class="row" style="flex-wrap:wrap"><button class="pri sm" data-a="syNow">立即同步</button><button class="sec sm" data-a="syCode">加另一支手機</button><button class="txt sm" data-a="syStop">停止同步</button></div>`:'<p class="mute" style="margin-bottom:10px">讓兩支以上的手機（iPhone 或 Android）共用同一份資料，存在你自己的 Google 試算表。</p><button class="pri sm" data-a="open:sync">設定同步</button>'}</section><section><h3>備份</h3><p class="mute" style="margin-bottom:10px">${LOCAL.info().on?'資料會同步到 Google 試算表，還是建議定期下載備份。':'資料只存在這支手機的 app 裡。刪除主畫面圖示、清除網站資料或換手機前，請先下載備份。'}</p><div class="row" style="flex-wrap:wrap"><button class="pri sm" data-a="backup">下載備份</button><label class="sec sm" style="display:grid;place-items:center;border-radius:10px;cursor:pointer;position:relative">還原備份<input type="file" id="bk" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;width:100%;cursor:pointer"></label></div></section><button class="txt sm" data-a="startDemo">看範例資料</button>`}`}
+};
+const what=p=>p.kind==='pack'?p.lessons+' 堂':p.kind==='month'?mon(p.month)+'月費':'其他費用';
+const TABS=[['roll','點名','<rect x="4" y="4" width="16" height="17" rx="2.5"/><path d="M8.5 13l2.5 2.5 5-5.5M9 2.5v3M15 2.5v3"/>'],['mk','補課','<path d="M20 12a8 8 0 1 1-2.600-5.900M20 3.500v4.500h-4.500M12 8v4.500l3 1.800"/>'],['pay','繳費','<rect x="3" y="6" width="18" height="13" rx="2.5"/><circle cx="12" cy="12.5" r="2.7"/><path d="M6.3 12.5h.1M17.7 12.5h.1"/>'],['stu','學生','<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/>'],['cls','班級','<path d="M4 4.500h16v11H4zM12 2v2.500M8 15.500L5.500 21.500M16 15.500l2.500 6"/>']];
+function render(){
+  tally();const c=cfg(),f=document.activeElement?.id,ready=demo||state==='ok';
+  $('demo').hidden=!demo;
+  $('title').textContent={roll:c.studio||DEF.studio,mk:'補課',pay:'繳費',stu:'學生',cls:'班級與設定'}[tab];
+  const d=D(date);
+  $('sub').textContent=tab==='roll'?`${d.getMonth()+1} 月 ${d.getDate()} 日　週${W[d.getDay()]}${date===today()?'　今天':''}`:tab==='mk'&&ready?`待安排 ${todo().length} 堂`:tab==='stu'&&ready?`上課中 ${actives().length} 人`:'';
+  $('sub').hidden=!$('sub').textContent;
+  const A={roll:(date!==today()?'<button data-a="today" id="aToday">今天</button>':'')+`<span id="pick"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.900"><rect x="4" y="5" width="16" height="15.500" rx="2.500"/><path d="M4 10h16M8.500 2.500v4M15.500 2.500v4"/></svg><input type="date" id="date" aria-label="選日期" value="${date}"></span>`,mk:'<button data-a="open:mkclass" id="aM" style="background:#ffffff26">加開補課班</button>',pay:`<button data-a="mon:-1" id="mP" aria-label="上個月">‹</button><span>${mon(month)}</span><button data-a="mon:1" id="mN" aria-label="下個月">›</button>`,stu:'<button data-a="open:student" id="aS" style="background:#ffffff26">新增學生</button>',cls:'<button data-a="open:class" id="aC" style="background:#ffffff26">新增班級</button>'}[tab];
+  const key=tab+date+month;if($('acts').dataset.k!==key){$('acts').innerHTML=A;$('acts').dataset.k=key}
+  if(tab==='roll'){const m=add(date,-((d.getDay()+6)%7));$('cal').innerHTML=`<div class="row" style="gap:0"><button data-a="day:-7" id="wP" aria-label="上一週" style="padding:0 6px;font-size:24px">‹</button><div class="week sp">${[0,1,2,3,4,5,6].map(i=>{const x=add(m,i),y=D(x);return`<button id="d${i}" data-a="go:${x}" class="${x===date?'sel':''} ${x===today()?'now':''}" ${x===date?'aria-current="date"':''}>${W[y.getDay()]}<b>${y.getDate()}</b><i class="${sessions(x).some(s=>!s.r?.off)?'on':''}"></i></button>`}).join('')}</div><button data-a="day:7" id="wN" aria-label="下一週" style="padding:0 6px;font-size:24px">›</button></div>`}else $('cal').innerHTML='';
+  $('find').hidden=!(tab==='stu'&&ready&&L('students').length);
+  const n=ready?actives().filter(s=>status(s).due).length:0;
+  $('tabs').innerHTML=TABS.map(([k,t,i])=>`<button id="t-${k}" data-a="tab:${k}" ${k===tab?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg>${t}${k==='pay'&&n?`<em>${n}</em>`:''}</button>`).join('');
+  $('view').innerHTML=ready?V[tab]():state==='none'?`<div class="empty">${ART}<h2>資料讀不出來</h2><p>請關閉無痕模式後重新打開。不要先刪除主畫面圖示。</p><button class="pri" data-a="startDemo">先看範例</button></div>`:`<div class="empty">${ART}<h2>${state==='slow'?'還連不上資料':'正在打開點名簿'}</h2><p>${state==='slow'?'請檢查網路，連上後會自動顯示。':'讀取學生和班級資料。'}</p></div>`;
+  if(f&&document.activeElement===document.body)$(f)?.focus({preventScroll:true});
+  if(cur?.type==='detail'&&$('dlg').open)S.students[cur.a[0]]?$('dlg').innerHTML=F.detail(...cur.a):close();
+  if(want&&ready){const w=want;want=null;if(open(w.type,...w.a)){for(const[i,v]of Object.entries(w.v)){const e=$(i);if(e)typeof v==='boolean'?e.checked=v:e.value=v}flip()}}
+}
+
+/* ---- 雲端同步 ---- */
+function syT(){const i=LOCAL.info(),p=i.pending?`還有 ${i.pending} 筆等待上傳`:'',e={key:'密碼不對或已經換過，請按「停止同步」後重新設定',epoch:'雲端已經換成另一份資料，請按「停止同步」後重新設定',net:'連不上網路，連上後會自動同步',server:'雲端忙碌中，稍後會自動再試',bad:'雲端回應不正確，請檢查網路和部署設定'}[i.err];
+  const d=new Date(i.last);return[e,p,!e&&!p&&i.last?`已同步　${p2(d.getHours())}:${p2(d.getMinutes())}`:'',!e&&!i.last?'連線中…':''].filter(Boolean).join('　')||'同步中…'}
+LOCAL.watch(()=>{const i=LOCAL.info(),x=!!i.err&&(i.pending>0||i.err==='key'||i.err==='epoch');if($('sy'))$('sy').textContent=syT();if(state==='ok'&&!demo){$('note').hidden=!x;if(x)$('noteT').textContent=syT()}});
+let got1=null;const syErr=e=>({url:'網址不對，應該是 https://script.google.com/ 開頭、/exec 結尾',nokey:'請填密碼',net:'連不上，請檢查網路後再試',key:'密碼不對，請到試算表「連線設定」分頁複製',server:'雲端程式出錯，請確認執行過 setup'}[e]||'雲端回應不正確。請確認部署的存取權是「所有人」，而且執行過 setup');
+
+/* ---- 表單 ---- */
+const fld=(t,h,s='')=>`<label class="f">${t}${h}${s?`<small>${s}</small>`:''}</label>`;
+const inp=(id,v,x='')=>`<input id="${id}" value="${E(v)}" ${x}>`;
+const chips=(name,type,arr)=>`<div class="chips">${arr.map(([v,t,on])=>`<label><input type="${type}" name="${name}" id="${name}-${E(v)}" value="${E(v)}" ${on?'checked':''}><span>${E(t)}</span></label>`).join('')}</div>`;
+const foot=(t,x='')=>`<p id="err" role="alert"></p><div class="row"><button class="pri" type="submit">${t}</button><button type="button" class="sec" data-a="close">取消</button><span class="sp"></span>${x}</div>`;
+const got=n=>[...document.querySelectorAll(`#dlg [name="${n}"]:checked`)].map(e=>e.value);
+const NUM='type="number" inputmode="numeric" step="1"';
+const F={
+class(id){const c=S.classes[id]||{days:[D(date).getDay()],start:'',end:''};return`<form data-s="class"><h2>${id?'修改班級':'新增班級'}</h2>${fld('班級名稱',inp('c-name',c.name,'placeholder="例如：兒童創意畫" autocomplete="off"'))}
+ <div class="f">上課星期${chips('days','checkbox',[1,2,3,4,5,6,0].map(d=>[d,W[d],(c.days||[]).includes(d)]))}<small>不固定的班可以都不選，再用「原班調課到這天」點名</small></div>
+ <div class="two">${fld('開始',inp('c-start',c.start,'type="time"'))}${fld('結束',inp('c-end',c.end,'type="time"'))}</div>${foot('儲存',id?`<button type="button" class="dan" data-a="rm:classes:${E(id)}">刪除</button>`:'')}</form>`},
+student(id,cid){const c=cfg(),s=S.students[id]?{id,...S.students[id]}:{plan:'pack',classIds:cid?[cid]:[],from:today().slice(0,7)};
+ return`<form data-s="student"><h2>${id?'修改學生':'新增學生'}</h2>${fld('學生姓名',inp('s-name',s.name,'autocomplete="off"'))}
+ <div class="two">${fld('家長稱呼',inp('s-parent',s.parent,'placeholder="例如：王媽媽" autocomplete="off"'))}${fld('聯絡電話',inp('s-phone',s.phone,'type="tel" autocomplete="off"'))}</div>
+ <div class="f">班級${L('classes').length?chips('cids','checkbox',L('classes').map(k=>[k.id,k.name,(s.classIds||[]).includes(k.id)])):'<small>還沒有班級，可以之後再補</small>'}</div>
+ <div class="f">收費方式${chips('plan','radio',[['pack','堂數制',s.plan!=='month'],['month','月費制',s.plan==='month']])}</div>
+ <div class="two" data-if="pack">${fld('目前剩餘堂數',inp('s-left',id&&s.plan!=='month'?left(s):0,NUM),id?'直接改數字就能校正':'還沒繳過就填 0')}${fld('每期堂數',inp('s-size',s.packSize??c.packSize,NUM+' min="1"'))}</div>
+ <div data-if="month">${fld('從哪個月開始收',inp('s-from',s.from||today().slice(0,7),'type="month"'))}</div>
+ ${fld('每期學費',inp('s-fee',s.fee??((s.plan==='month'?c.monthFee:c.packFee)||''),NUM+' min="0" placeholder="元"'))}
+ ${fld('備註',`<textarea id="s-note" maxlength="2000" rows="2" placeholder="例如：對松節油過敏、哥哥也在素描班">${E(s.note)}</textarea>`)}
+ ${foot('儲存',id?`<button type="button" class="dan" data-a="rm:students:${E(id)}">刪除</button>`:'')}</form>`},
+pay(sid,pid){const p=S.payments[pid],s=S.students[sid],st=actives();if(s&&!st.some(x=>x.id===sid))st.push({id:sid,...s});if(p&&!s)st.push({id:sid,name:p.name});
+ if(!st.length)return`<div class="in"><h2>還沒有學生</h2><p>先新增學生，才能記繳費。</p><div class="row"><button class="pri" data-a="open:student">新增學生</button><button class="sec" data-a="close">取消</button></div></div>`;
+ const k=p?p.kind:'';return`<form data-s="pay"><h2>${p?'修改繳費':'記一筆繳費'}</h2>
+ ${fld('學生',`<select id="p-stu" ${p?'disabled':''}>${sid?'':'<option value="">請選擇</option>'}${st.map(x=>`<option value="${E(x.id)}" ${x.id===sid?'selected':''}>${E(x.name)}</option>`).join('')}</select>`)}
+ <div class="f">項目${chips('kind','radio',[['course','學費',k!=='other'],['other','材料或其他',k==='other']])}</div>
+ <div data-if="pack">${fld('買幾堂',inp('p-les',p?.lessons??'',NUM+' min="1"'))}</div>
+ <div data-if="month">${fld('繳哪個月',inp('p-mon',p?.month??'','type="month"'))}</div>
+ <div class="two">${fld('金額',inp('p-amt',p?.amount??'',NUM+' min="0" placeholder="元"'))}${fld('收款日期',inp('p-date',p?.date??today(),'type="date"'))}</div>
+ <div class="f">付款方式${chips('method','radio',['現金','轉帳','行動支付','其他'].map((m,i)=>[m,m,p?p.method===m:!i]))}</div>
+ ${fld('備註',inp('p-note',p?.note,'autocomplete="off"'))}${foot('儲存',p?`<button type="button" class="dan" data-a="rm:payments:${E(pid)}">刪除</button>`:'')}</form>`},
+detail(id){const s={id,...S.students[id]},t=status(s),h=Object.values(S.attendance).filter(r=>r.marks?.[id]&&!r.off).sort((a,b)=>b.date.localeCompare(a.date)),ym=today().slice(0,7),hm=h.filter(r=>r.date.startsWith(ym)),ct=(x)=>hm.filter(r=>r.marks[id]===x).length,ps=L('payments').filter(p=>p.studentId===id).sort((a,b)=>b.date.localeCompare(a.date));
+ return`<div class="in"><div class="row">${dab(s)}<div class="sp"><h2>${E(s.name)}</h2><p class="tag ${t.due?'r':''}">${E(t.t)}</p></div><button class="sec sm" data-a="close">關閉</button></div>
+ ${s.parent||s.phone||s.note?`<div>${s.parent||s.phone?`<p>${E(s.parent)}　${s.phone?`<a href="tel:${E(String(s.phone).replace(/[^\d+]/g,''))}" style="color:var(--link)">${E(s.phone)}</a>`:''}</p>`:''}${s.note?`<p class="mute">${E(s.note)}</p>`:''}</div>`:''}
+ <div class="facts">${[['本月到課',ct('in')],['本月請假',ct('leave')],['待補課',todo(id).length]].map(([l,n])=>`<div><p class="mute">${l}</p><p class="big">${n}</p></div>`).join('')}</div>
+ <div class="row" style="flex-wrap:wrap"><button class="pri" data-a="open:pay:${E(id)}">收款</button><button class="sec" data-a="open:remind:${E(id)}">繳費提醒</button><button class="sec" data-a="open:student:${E(id)}">修改</button><button class="txt" data-a="act:${E(id)}">${s.active===false?'恢復上課':'停課'}</button></div>
+ <div><h3 style="font-size:19px;margin-bottom:6px">上課紀錄</h3>${h.slice(0,30).map(r=>`<div class="line"><span class="sp">${E(r.date.replaceAll('-','/'))}　${E(cn(r))}${(r.guests||[]).includes(id)?' <span class="pill">補課</span>':''}${r.note?`<br><span class="mute" style="white-space:pre-wrap">${E(r.note)}</span>`:''}</span><span>${{in:'到課',leave:'請假'}[r.marks[id]]||''}</span></div>`).join('')||'<p class="off">還沒有紀錄</p>'}${h.length>30?`<p class="mute">只顯示最近 30 次，共 ${h.length} 次</p>`:''}</div>
+ <div><h3 style="font-size:19px;margin-bottom:6px">繳費紀錄</h3>${ps.map(p=>`<button class="line" data-a="open:pay:${E(id)}:${E(p.id)}"><span class="sp">${E(p.date.replaceAll('-','/'))}　${E(what(p))}</span><span class="n">${money(p.amount)}</span></button>`).join('')||'<p class="off">還沒有紀錄</p>'}</div></div>`},
+remind(id){const s={id,...S.students[id]},c=cfg(),who=s.parent||s.name+'家長',fee=+s.fee?`${money(s.fee).replace('$','')} 元`:'',o=s.plan==='month'?owes(s):[],n=s.plan==='month'?0:left(s);
+ const t=s.plan==='month'?`${who}您好，提醒您${s.name}${o.length?o.map(mon).join('、'):mon(addM(today().slice(0,7),1))}的學費${fee?`（每月 ${fee}）`:''}${o.length?'還沒收到':'可以繳了'}，方便時再麻煩您，謝謝！`:`${who}您好，${s.name}的課${n>0?`還剩 ${n} 堂`:n===0?'這期已經上完':`這期已經上完，另外多上了 ${-n} 堂`}。續報一期 ${s.packSize||c.packSize} 堂${fee?`，學費 ${fee}`:''}，方便時再麻煩您，謝謝！`;
+ return`<div class="in"><h2>繳費提醒</h2>${fld('訊息內容',`<textarea id="r-text" rows="5">${E(t)}</textarea>`,'可以先修改，複製後貼到 LINE 傳給家長')}<div class="row"><button class="pri" data-a="copy">複製訊息</button><button class="sec" data-a="close">關閉</button></div></div>`},
+settings(){const c=cfg();return`<form data-s="settings"><h2>設定</h2>${fld('畫室名稱',inp('g-studio',c.studio))}
+ <div class="two">${fld('每期堂數',inp('g-size',c.packSize,NUM+' min="1"'))}${fld('每期學費',inp('g-pf',c.packFee||'',NUM+' min="0" placeholder="元"'))}</div>
+ <div class="two">${fld('月費',inp('g-mf',c.monthFee||'',NUM+' min="0" placeholder="元"'))}${fld('剩幾堂時提醒',inp('g-low',c.lowAt,NUM+' min="0"'))}</div>
+ <p class="mute">堂數和學費是新增學生時的預設值，每個學生可以個別改。</p>${foot('儲存')}</form>`},
+guest(cid){const id=date+'_'+cid,r=S.attendance[id],inn=new Set(roster({id:cid},r).map(s=>s.id)),g=(r?.guests||[]).filter(i=>S.students[i]),o=actives().filter(s=>!inn.has(s.id)),a=o.flatMap(s=>todo(s.id).map(m=>({s,m}))),b=o.filter(s=>!todo(s.id).length);
+ const li=(s,x,h)=>`<button class="line" data-a="guest:${E(cid)}:${E(s.id)}:${E(x)}">${dab(s)}<span class="sp">${E(s.name)}<br><span class="mute">${h}</span></span></button>`;
+ return`<div class="in"><h2>加補課學生</h2><p class="mute">加入 ${wd(date)} 這一堂，記到課時扣 1 堂。</p>
+ ${g.length?`<div>${g.map(i=>`<div class="line">${dab({id:i,...S.students[i]})}<span class="sp">${E(S.students[i].name)}<br><span class="mute">已加入</span></span><button class="sec sm" data-a="unmk:${E(id)}:${E(i)}">移除</button></div>`).join('')}</div>`:''}
+ ${a.length?`<div><h3 style="font-size:19px;margin-bottom:6px">有請假待補</h3>${a.map(({s,m})=>li(s,m.key,'補 '+E(ltx(m.key)))).join('')}</div>`:''}
+ ${b.length?`<div><h3 style="font-size:19px;margin-bottom:6px">其他學生</h3>${b.map(s=>li(s,'','沒有待補的請假紀錄')).join('')}</div>`:''}${a.length||b.length||g.length?'':'<p class="off">沒有其他學生可以加</p>'}<button class="sec" data-a="close">關閉</button></div>`},
+makeup(sid,key,from){from=from||today();const s={id:sid,...S.students[sid]},o=[];for(let i=0;i<14;i++){const d=add(from,i);for(const{c,r}of sessions(d))if(!r?.off&&!roster(c,r).some(x=>x.id===sid))o.push({d,c,n:roster(c,r).length})}
+ return`<div class="in"><div class="row">${dab(s)}<div class="sp"><h2>${E(s.name)}</h2><p class="mute">補 ${E(ltx(key))} 的課</p></div></div>
+ <div><h3 style="font-size:19px;margin-bottom:6px">到其他上課時段補課</h3>${fld('從哪天開始找',inp('k-from',from,'type="date"'),'列出這天起兩週內的課')}<div style="margin-top:10px">${o.map(x=>`<button class="line" data-a="assign:${E(sid)}:${E(key)}:${x.d}:${E(x.c.id)}"><span class="sp"><b style="font-weight:500">${wd(x.d)}　${E(x.c.name)}</b><br><span class="mute">${E(time(x.c))}　目前 ${x.n} 人</span></span><span class="txt">選這堂</span></button>`).join('')||'<p class="off">這兩週沒有其他班可以補</p>'}</div></div>
+ <div><h3 style="font-size:19px;margin-bottom:8px">或是另外開一班</h3><button class="sec" data-a="open:mkclass::${E(sid)}:${E(key)}">加開補課班</button></div><button class="sec" data-a="close">取消</button></div>`},
+mkclass(id,sid,key){const r=S.attendance[id],mine=r?MK.filter(m=>r.mk?.[m.sid]===m.key):[],o=[...mine,...MK.filter(m=>!mine.includes(m)&&(m.st==='todo'&&S.students[m.sid].active!==false||(m.sid===sid&&m.key===key)))];
+ return`<form data-s="mkclass"><h2>${r?'修改補課班':'加開補課班'}</h2>${fld('名稱',inp('x-name',r?.cname??'補課班','autocomplete="off"'))}${fld('日期',inp('x-date',r?.date??(tab==='roll'?date:today()),'type="date"'))}
+ <div class="two">${fld('開始',inp('x-start',r?.start,'type="time"'))}${fld('結束',inp('x-end',r?.end,'type="time"'))}</div>
+ <div class="f">來補課的學生${o.length?`<div>${o.map(m=>`<label class="line" style="cursor:pointer;font-weight:400"><input type="checkbox" name="xs" id="xs-${E(m.sid)}-${E(m.key)}" value="${E(m.sid)}:${E(m.key)}" style="-webkit-appearance:auto;appearance:auto;width:24px;height:24px;flex:none;accent-color:var(--blue)" ${mine.includes(m)||(m.sid===sid&&m.key===key)?'checked':''}><span class="sp">${E(S.students[m.sid].name)}<br><span class="mute">補 ${E(ltx(m.key))}</span></span></label>`).join('')}</div>`:'<small>目前沒有待補的請假。開好後也可以在點名頁按「加補課學生」</small>'}</div>
+ ${foot('儲存',r?`<button type="button" class="dan" data-a="rm:attendance:${E(id)}">刪除</button>`:'')}</form>`},
+note(cid,d){const r=S.attendance[d+'_'+cid];return`<form data-s="note"><div><h2>課後備註</h2><p class="mute">${wd(d)} ${E(S.classes[cid]?.name||r?.cname)}</p></div>${fld('今天上課的狀況',`<textarea id="n-text" maxlength="3000" rows="6" placeholder="例如：進度到水彩渲染，下週帶 4 開紙；語彤的作品還沒完成">${E(r?.note)}</textarea>`)}${foot('儲存')}</form>`},
+sync(){return`<form data-s="sync"><h2>設定雲端同步</h2>${fld('網址或連線碼',`<textarea id="y-url" rows="3" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></textarea>`,'第二支手機貼上第一支給的連線碼就好，不用填密碼')}${fld('密碼',inp('y-key','','autocapitalize="off" autocomplete="off" spellcheck="false"'),'在試算表的「連線設定」分頁')}${foot('連線')}</form>`},
+sypick(){const c=LOCAL.counts(got1.r.docs);return`<div class="in"><h2>兩邊都有資料</h2><p>雲端有 ${c.cloud} 位學生，這支手機有 ${c.here} 位。要怎麼處理？</p>
+ <div><button class="pri" data-a="syStart:cloud">改用雲端的資料</button><p class="mute" style="margin-top:6px">這支手機現在的紀錄會被取代，建議先下載備份。</p></div>
+ <div><button class="sec" data-a="syStart:merge">合併兩邊</button><p class="mute" style="margin-top:6px">兩邊各自輸入過的同一位學生會變成兩筆，要自己刪掉一筆。</p></div>
+ <div class="row"><button class="txt" data-a="backup">下載備份</button><button class="txt" data-a="close">先不要連線</button></div></div>`},
+sycode(){return`<div class="in"><h2>加另一支手機</h2><p>另一支是 iPhone 就打開同一個網址並加入主畫面，Android 就安裝 APK。再到「班級 → 雲端同步 → 設定同步」，貼上這組連線碼。</p>${fld('連線碼',`<textarea id="r-text" rows="5" readonly>${E(LOCAL.code())}</textarea>`,'有這組碼的人能看到和修改全部資料，請只傳給要一起用的人')}<div class="row"><button class="pri" data-a="copy">複製連線碼</button><button class="sec" data-a="close">關閉</button></div></div>`},
+extra(){const on=new Set(sessions(date).map(x=>x.c.id)),o=L('classes').filter(c=>!on.has(c.id));return`<div class="in"><h2>${md(date)} 調課</h2><p class="mute">把平常的班調到這天上，選要上課的班。</p><div>${o.map(c=>`<button class="line" data-a="extra:${E(c.id)}"><span class="sp">${E(c.name)}</span><span class="tag">${E(time(c))}</span></button>`).join('')||'<p class="off">所有班級這天都已經有課</p>'}</div><button class="sec" data-a="close">關閉</button></div>`}
+};
+function open(type,...a){
+  if(['detail','remind','makeup'].includes(type)&&!S.students[a[0]])return;
+  if(type==='mkclass'&&a[0]&&!S.attendance[a[0]])return;
+  if(type==='pay'&&a[1]&&!S.payments[a[1]])return;
+  cur={type,a};const d=$('dlg');d.innerHTML=F[type](...a);if(type==='pay'&&!a[1])prefill();flip();if(!d.open)d.showModal();d.scrollTop=0;return true}
+function close(){cur=null;$('dlg').open&&$('dlg').close()}
+function flip(){ // 依收費方式顯示對應欄位
+  if(!cur)return;let k;
+  if(cur.type==='student')k=got('plan')[0];
+  else if(cur.type==='pay'&&$('p-stu')){const p=S.payments[cur.a[1]];k=got('kind')[0]==='other'?'other':p&&p.kind!=='other'?p.kind:S.students[$('p-stu').value]?.plan||''}
+  else return;
+  document.querySelectorAll('#dlg [data-if]').forEach(e=>e.hidden=e.dataset.if!==k);return k}
+function prefill(){const id=$('p-stu')?.value,s=S.students[id];if(!s)return;const o=got('kind')[0]==='other';
+  $('p-les').value=s.packSize||cfg().packSize;$('p-mon').value=owes({id,...s})[0]||addM(today().slice(0,7),1);$('p-amt').value=o?'':s.fee||''}
+const val=i=>$(i).value.trim(),bad=(t,i)=>{$('err').textContent=t;$(i)?.focus();return true};
+const SUB={
+class(id){const name=val('c-name');if(!name)return bad('請填班級名稱','c-name');if(val('c-start')&&val('c-end')&&val('c-end')<=val('c-start'))return bad('結束時間要晚於開始時間','c-end');
+  const nid=id||uid();put('classes',nid,{...S.classes[id],name,days:got('days').map(Number),start:val('c-start'),end:val('c-end')});toast(id?'班級已更新':'班級已新增')},
+student(id){const name=val('s-name');if(!name)return bad('請填學生姓名','s-name');const old=S.students[id],plan=got('plan')[0],nid=id||uid(),size=num(val('s-size'));
+  if(plan==='pack'&&size<1)return bad('每期堂數至少要 1 堂','s-size');
+  const v={...old,name,parent:val('s-parent'),phone:val('s-phone'),classIds:got('cids'),plan,fee:num(val('s-fee')),packSize:size||cfg().packSize,from:val('s-from')||today().slice(0,7),note:val('s-note'),active:old?old.active!==false:true,adj:old?.adj||0};
+  if(plan==='pack'&&!(old&&old.plan!=='month'&&$('s-left').value===$('s-left').defaultValue))v.adj=num(val('s-left'))-bought(nid)+(used[nid]||0);
+  put('students',nid,v);toast(old?'學生資料已更新':name+' 已新增')},
+pay(sid,pid){const id=val('p-stu');if(!id)return bad('請選擇學生','p-stu');const k=flip(),old=S.payments[pid],amount=num(val('p-amt'));
+  if(!val('p-amt')||amount<0)return bad('請填金額','p-amt');if(!val('p-date'))return bad('請選收款日期','p-date');
+  if(k==='pack'&&num(val('p-les'))<1)return bad('請填買幾堂','p-les');if(k==='month'&&!val('p-mon'))return bad('請選繳哪個月','p-mon');
+  if(k==='month'&&L('payments').some(p=>p.id!==pid&&p.studentId===id&&p.kind==='month'&&p.month===val('p-mon'))&&!SUB.sure){SUB.sure=1;return bad(mon(val('p-mon'))+'已經有一筆繳費了，確定要再記就再按一次儲存')}
+  SUB.sure=0;put('payments',pid||uid(),{studentId:id,name:S.students[id]?.name||old?.name||'',kind:k,amount,lessons:k==='pack'?num(val('p-les')):0,month:k==='month'?val('p-mon'):'',date:val('p-date'),method:got('method')[0]||'其他',note:val('p-note'),at:old?.at||Date.now()});
+  const s=S.students[id];tally();toast(s?`${s.name} 已記錄，${status({id,...s}).t}`:'已記錄')},
+note(cid,d){sess(cid,{note:val('n-text')},d);toast(val('n-text')?'備註已儲存':'備註已清空')},
+sync(){if(!LOCAL.busy){LOCAL.busy=1;$('err').textContent='連線中…';LOCAL.connect(val('y-url'),val('y-key')).then(g=>{if(cur?.type!=='sync')return;got1=g;const c=LOCAL.counts(g.r.docs);if(c.cloudAll&&c.hereAll)open('sypick');else ACT.syStart(c.cloudAll?'cloud':'merge')}).catch(e=>{if($('err'))$('err').textContent=syErr(e)}).finally(()=>LOCAL.busy=0)}return true},
+mkclass(id,sid,key){const name=val('x-name')||'補課班',d=val('x-date'),st=val('x-start'),en=val('x-end'),xs=got('xs').map(v=>v.split(':')),old=S.attendance[id];
+  if(!d)return bad('請選日期','x-date');if(st&&en&&en<=st)return bad('結束時間要晚於開始時間','x-end');
+  const dup=xs.find((x,i)=>xs.some((y,j)=>j<i&&y[0]===x[0]));if(dup)return bad(S.students[dup[0]].name+'勾了兩堂，同一班只能補一堂');
+  const mk=Object.fromEntries(xs),gone=Object.keys(old?.mk||{}).filter(i=>old.mk[i]&&!mk[i]),guests=[...new Set([...(old?.guests||[]).filter(i=>!gone.includes(i)),...Object.keys(mk)])],marks=Object.fromEntries(Object.entries(old?.marks||{}).filter(([i])=>guests.includes(i))),cid=old?.classId||'x'+uid(),nid=d+'_'+cid;
+  for(const[s,k]of xs){const m=MK.find(x=>x.sid===s&&x.key===k);if(m?.at&&m.at.id!==id)drop(m.at.id,s)}
+  if(old&&nid!==id)del('attendance',id);put('attendance',nid,{...old,date:d,classId:cid,cname:name,start:st,end:en,special:true,guests,mk,marks});toast(`${wd(d)} ${name}${old?'已更新':'已加開'}，${guests.length} 人`)},
+settings(){if(num(val('g-size'))<1)return bad('每期堂數至少要 1 堂','g-size');put('meta','settings',{studio:val('g-studio')||DEF.studio,packSize:num(val('g-size')),packFee:num(val('g-pf')),monthFee:num(val('g-mf')),lowAt:Math.max(0,num(val('g-low')))});toast('設定已儲存')}
+};
+
+/* ---- 動作 ---- */
+let tt;function toast(t,undo,lab='復原'){const e=$('toast');e.textContent='';const s=document.createElement('span');s.textContent=t;s.className='sp';e.append(s);if(undo){const b=document.createElement('button');b.textContent=lab;b.onclick=()=>{e.hidden=true;undo()};e.append(b)}
+  ($('dlg').open?$('dlg'):document.body).append(e);e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,undo?7000:3500)}
+function sess(cid,v,day=date){const id=day+'_'+cid;S.attendance[id]?patch('attendance',id,v):put('attendance',id,{date:day,classId:cid,cname:S.classes[cid]?.name||'',marks:{},guests:[],...v})}
+function drop(id,s){const r=S.attendance[id];if(r)patch('attendance',id,{guests:(r.guests||[]).filter(i=>i!==s),mk:{[s]:''},marks:{[s]:''}})}
+function join(cid,s,key,day,m=''){sess(cid,{guests:[...new Set([...(S.attendance[day+'_'+cid]?.guests||[]),s])],mk:{[s]:key||''},marks:{[s]:m}},day)}
+window.appBack=()=>{if($('dlg').open){close();return true}if(tab!=='roll'){ACT.tab('roll');return true}return false};
+const ACT={
+syStart(m){try{LOCAL.start(got1,m)}catch{return toast('手機空間不足，沒有設定成功')}got1=null;close();render();toast('同步已開啟')},
+syNow(){LOCAL.now()},syCode(){open('sycode')},
+syStop(){const p=LOCAL.info().pending;if(confirm((p?`還有 ${p} 筆沒上傳，停止後不會再傳到雲端。`:'')+'停止後，這支手機的資料會留著，但不再和其他手機同步。確定嗎？')){LOCAL.stop();$('note').hidden=true;render();toast('已停止同步')}},
+backup(){LOCAL.backup()},
+assign(s,key,d,c){if(!guard())return;const m=MK.find(x=>x.sid===s&&x.key===key);if(m?.at)drop(m.at.id,s);join(c,s,key,d);close();toast(`${S.students[s].name} 排在 ${wd(d)} 補課`,()=>drop(d+'_'+c,s))},
+unmk(id,s){if(!guard())return;const r=S.attendance[id],k=r.mk?.[s]||'',m=r.marks?.[s]||'',c=r.classId,d=r.date;close();drop(id,s);toast('已取消補課',()=>join(c,s,k,d,m))},
+skip(s,key){if(!guard())return;const v=!S.attendance[key].skip?.[s];patch('attendance',key,{skip:{[s]:v}});if(v)toast('這堂改為不補',()=>patch('attendance',key,{skip:{[s]:false}}))},
+jump(d){date=d;ACT.tab('roll')},
+tab(k){tab=k;try{localStorage.setItem('roll-tab',k)}catch{}render();scrollTo(0,0)},
+go(d){date=d;render()},day(n){date=add(date,+n);render()},today(){date=today();render()},mon(n){month=addM(month,+n);render()},
+open(t,...a){if(['detail','remind'].includes(t)||guard())open(t,...a)},close,
+toggleOff(){showOff=!showOff;render()},
+mark(c,s,m){if(!guard())return;const on=S.attendance[date+'_'+c]?.marks?.[s]===m;sess(c,{marks:{[s]:on?'':m}});if(m==='leave'&&!on){const key=date+'_'+c,x=MK.find(x=>x.sid===s&&x.key===key);if(x?.st==='todo')toast(S.students[s].name+' 請假',()=>open('makeup',s,key),'安排補課');else if((S.attendance[key].guests||[]).includes(s))toast('補課請假，回到待安排')}},
+all(c){if(!guard())return;const r=S.attendance[date+'_'+c],l=roster({id:c},r).filter(s=>!r?.marks?.[s.id]).map(s=>s.id),day=date;sess(c,{marks:Object.fromEntries(l.map(i=>[i,'in']))});toast(`${l.length} 人都記為到課`,()=>{if(S.attendance[day+'_'+c])patch('attendance',day+'_'+c,{marks:Object.fromEntries(l.map(i=>[i,'']))})})},
+off(c){if(!guard())return;const o=!S.attendance[date+'_'+c]?.off;sess(c,{off:o});if(o){const day=date;toast('這天改為停課',()=>patch('attendance',day+'_'+c,{off:false}))}},
+guest(c,s,key){if(!guard())return;join(c,s,key,date);close();toast(S.students[s].name+' 已加入，到了再點「到課」')},
+extra(c){if(!guard())return;sess(c,{extra:true,off:false});close()},
+act(id){if(!guard())return;const a=S.students[id].active===false;patch('students',id,{active:a});toast(a?'已恢復上課':'已停課，紀錄都會保留',()=>patch('students',id,{active:!a}))},
+rm(c,id){if(!guard())return;const v=S[c][id];close();del(c,id);toast({classes:'班級已刪除，上課紀錄還在',students:'學生已刪除',payments:'這筆繳費已刪除',attendance:'補課班已刪除，學生回到待安排'}[c],()=>put(c,id,v))},
+async copy(){const e=$('r-text');try{await App.copy(e.value);toast('已複製')}catch{e.focus();e.select();toast('請長按選取的文字來複製')}},
+startDemo(){close();demo=true;S=sample();tab='roll';date=today();render();scrollTo(0,0)},
+endDemo(){close();demo=false;S=structuredClone(raw);tab='roll';render()},
+csvPay(){csv('繳費紀錄',['日期','學生','項目','金額','付款方式','備註'],L('payments').sort((a,b)=>a.date.localeCompare(b.date)).map(p=>[p.date,S.students[p.studentId]?.name||p.name,what(p),p.amount,p.method,p.note]))},
+csvStu(){csv('學生名單',['姓名','家長','電話','班級','收費方式','每期學費','狀態','備註'],L('students').sort(byName).map(s=>[s.name,s.parent,s.phone,(s.classIds||[]).map(c=>S.classes[c]?.name).filter(Boolean).join('、'),s.plan==='month'?'月費制':'堂數制',s.fee,s.active===false?'已停課':status(s).t,s.note]))},
+csvAtt(){csv('出席紀錄',['日期','班級','學生','出席','補哪一堂','課後備註'],Object.values(S.attendance).filter(r=>!r.off).sort((a,b)=>a.date.localeCompare(b.date)).flatMap(r=>Object.entries(r.marks||{}).filter(x=>x[1]).map(([i,m])=>[r.date,cn(r),S.students[i]?.name||'已刪除',{in:'到課',leave:'請假'}[m],(r.guests||[]).includes(i)?(r.mk?.[i]?ltx(r.mk[i]):'補課'):'',r.note])))}
+};
+async function csv(n,h,rows){const c=v=>{v=String(v??'');if(/^[=+@-]/.test(v)&&isNaN(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'};
+  try{await dl.save({filename:`${n}-${today()}.csv`,data:'\ufeff'+[h,...rows].map(r=>r.map(c).join(',')).join('\r\n')})}catch{toast('沒有下載')}}
+document.addEventListener('click',e=>{if(e.target===$('dlg'))return cur&&!$('dlg').querySelector('form')&&close();const b=e.target.closest('[data-a]');if(!b)return;const[k,...a]=b.dataset.a.split(':');ACT[k](...a)});
+$('dlg').addEventListener('submit',e=>{e.preventDefault();const k=e.target.dataset.s,me=cur;if(!guard())return;if(!SUB[k](...me.a)){const n=$('toast');document.body.append(n);close()}});
+$('dlg').addEventListener('close',()=>{cur=null;SUB.sure=0;document.body.append($('toast'))});
+$('dlg').addEventListener('change',e=>{if(e.target.id==='p-stu'||e.target.name==='kind'){if(!cur?.a[1])prefill();flip()}if(e.target.id==='k-from'&&e.target.value){const[a,b]=cur.a,y=$('dlg').scrollTop;open('makeup',a,b,e.target.value);$('dlg').scrollTop=y}if(e.target.id==='p-mon')SUB.sure=0;if(e.target.name==='plan'){const c=cfg(),f=$('s-fee'),o=e.target.value==='month'?[c.packFee,c.monthFee]:[c.monthFee,c.packFee];if(num(f.value)===+o[0])f.value=o[1]||'';flip()}});
+document.addEventListener('change',e=>{if(e.target.id==='bk'&&e.target.files[0]){LOCAL.restore(e.target.files[0]);e.target.value=''}if(e.target.id==='date'&&e.target.value){date=e.target.value;render()}});
+$('q').addEventListener('input',e=>{q=e.target.value;$('view').innerHTML=V.stu()});
+
+/* ---- 範例（只在畫面上，不寫入） ---- */
+function sample(){const s=blank(),w=D(today()).getDay(),m=today().slice(0,7);
+  s.classes={a:{name:'兒童創意畫',days:[w],start:'14:00',end:'15:30'},b:{name:'素描基礎',days:[w,(w+3)%7],start:'19:00',end:'21:00'},c:{name:'水彩班',days:[(w+1)%7],start:'10:00',end:'12:00'}};
+  [['林語彤','林媽媽','a','pack',8],['陳宥廷','陳爸爸','a','pack',4],['張芯瑜','張媽媽','a','pack',5],['黃品睿','黃媽媽','a','month'],['吳承恩','吳爸爸','a','pack',12],['許家寧','','b','pack',9],['蔡孟儒','','b','month'],['周以安','','b','pack',16],['鄭可晴','鄭媽媽','c','pack',3],['劉子涵','','c','month']].forEach(([name,parent,c,plan,n],i)=>{s.students['s'+i]={name,parent,phone:'0912-555-'+(110+i),classIds:[c],plan,fee:plan==='pack'?3600:3200,packSize:8,adj:0,from:m,active:true,note:''};
+    if(plan==='pack')s.payments['p'+i]={studentId:'s'+i,name,kind:'pack',amount:3600,lessons:n,month:'',date:add(today(),-28+i),method:i%2?'轉帳':'現金',note:'',at:i};
+    else if(i!==6)s.payments['p'+i]={studentId:'s'+i,name,kind:'month',amount:3200,lessons:0,month:m,date:m+'-01',method:'轉帳',note:'',at:i}});
+  for(let i=28;i>0;i--){const d=add(today(),-i),x=D(d).getDay();for(const[k,c]of Object.entries(s.classes))if(c.days.includes(x)){const mk={};Object.entries(s.students).forEach(([j,u],n)=>{if(u.classIds.includes(k))mk[j]=(i+n)%11===0?'leave':'in'});s.attendance[d+'_'+k]={date:d,classId:k,cname:c.name,marks:mk,guests:[]}}}
+  s.attendance[today()+'_a']={date:today(),classId:'a',cname:'兒童創意畫',marks:{s0:'in',s1:'in',s3:'leave'},guests:[],note:'進度：水彩渲染練習。下週請帶 4 開水彩紙。'};
+  const lv=Object.entries(s.attendance).flatMap(([k,r])=>Object.entries(r.marks).filter(x=>x[1]==='leave'&&r.date<today()).map(x=>[x[0],k])).filter((x,i,a)=>a.findIndex(y=>y[0]===x[0])===i);
+  const nx=add(today(),2);if(lv[0])s.attendance[nx+'_x1']={date:nx,classId:'x1',cname:'補課班',start:'16:00',end:'17:30',special:true,guests:[lv[0][0]],mk:{[lv[0][0]]:lv[0][1]},marks:{}};
+  s.meta.settings={...DEF,packFee:3600,monthFee:3200};return s}
+
+/* ---- 啟動 ---- */
+async function boot(h){
+  try{const t=localStorage.getItem('roll-tab');if(V[t])tab=t}catch{}
+  if(h){tab=V[h.tab]?h.tab:tab;date=h.date||date;month=h.month||month;want=h.dlg||null;if(h.demo){demo=true;S=sample()}}
+  render();
+  let timer=setTimeout(()=>{if(state==='load'){state='slow';render()}else stale(true)},10000);
+  const stale=on=>{$('note').hidden=!on||demo;$('noteT').textContent='目前是上次的資料，連上後會自動更新'};
+  self.claude?.use?.('downloads').then(d=>{dl=d;render()}).catch(()=>{});
+  try{db=await(self.claude?.use?.('db')??null)}catch{db=null}
+  if(!db){clearTimeout(timer);state='none';render();return}
+  const seen={};
+  for(const c of COLS)db.collection(c).onSnapshot(s=>{
+    raw[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));seen[c]=1;if(!s.metadata.fromCache)live[c]=1;
+    if(COLS.every(k=>live[k])){clearTimeout(timer);stale(false);state='ok'}
+    else if(COLS.every(k=>seen[k])&&COLS.some(k=>Object.keys(raw[k]).length))state='ok';
+    if(demo)return;
+    const n={...raw[c]};for(const k in pend)if(pend[k]>0){const[a,i]=k.split('/');if(a===c){if(S[c][i])n[i]=S[c][i];else delete n[i]}}
+    S[c]=n;render()
+  },()=>{clearTimeout(timer);live={};if(state!=='ok'){state='none';render()}else{$('note').hidden=false;$('noteT').textContent='連線中斷，請重新打開這一頁再繼續'}});
+}
+/* 跨日還開著時，自動換到今天 */
+let day0=today();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&day0!==today()){if(date===day0)date=today();day0=today();render()}});
+self.claude?.hot?.snapshot?.(()=>({tab,date,month,demo,dlg:cur?{...cur,v:Object.fromEntries([...document.querySelectorAll('#dlg input,#dlg select,#dlg textarea')].map(e=>[e.id,/checkbox|radio/.test(e.type)?e.checked:e.value]))}:null}));
+self.claude?.hot?.ready?self.claude.hot.ready(boot):boot(self.claude?.hot?.data);
+}
+</script></body></html>
